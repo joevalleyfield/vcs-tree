@@ -1,15 +1,12 @@
 # vcs-tree Workboard
 
-> **Status:** Mechanical predicates complete; query CLI ready; cutover pending
+> **Status:** Package installed and operational; mechanical predicates and query CLI complete
 > **Last Sync:** 2026-08-16
 
 ## 0. Manual Triage
 
-- Preserve the resource script and wrapper as the live operational command.
 - Treat `260728-movement-snapshot-package` as a requirements parent until the
   snapshot/ref/delta contract is grounded in representative repositories.
-- Incubation is successful when the package can later graduate back to
-  `Resources/tools/` without consumers depending on the project path.
 - Treat closed `260802-recurring-movement-pulse` and
   `planning/recurring-pulse-v1.md` as the requirements source for turning
   snapshots and deltas into factual movement descriptions. The package owns

@@ -2,12 +2,11 @@
 
 ## Orientation
 
-This is the incubation repository for packaging
-`../../Resources/tools/vcs-tree.py`. The resource script and wrapper remain
-the live operational command until a separately tasked cutover.
+This is the primary repository for the `vcs-tree` package, a tool for
+inventorying Git and Jujutsu repositories and tracking their movement.
 
-Read `README.md` for the product boundary and `tasks/WORKBOARD.md` for current
-work. Workspace-level coordination rules remain in `../../AGENTS.md`.
+Read `README.md` for capabilities and usage, and `tasks/WORKBOARD.md` for
+current work. Workspace-level coordination rules remain in `../../AGENTS.md`.
 
 ## VCS
 
@@ -32,8 +31,9 @@ This project uses Git+jj colocation. Prefer `jj` for repository operations.
 
 ## Implementation Boundaries
 
-- Preserve the live files under `Resources/tools/`; do not edit or redirect
-  them from this project without an explicit cutover task.
+- The package is the primary operational tool. The legacy script under
+  `Resources/tools/` is retained for compatibility but is no longer the
+  primary development surface.
 - First extract behavior; do not combine package restructuring with new delta
   semantics unless a task explicitly owns both.
 - Keep collection factual. Progress and project-health assessment belong to
