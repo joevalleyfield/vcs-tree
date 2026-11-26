@@ -4,6 +4,8 @@ import json
 import os
 import shutil
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -12,8 +14,14 @@ def run_cli(*arguments, cwd=None):
     environment = os.environ.copy()
     environment.setdefault("UV_CACHE_DIR", "/tmp/vcs-tree-uv-cache")
     environment["XDG_CACHE_HOME"] = "/tmp/vcs-tree-e2e-cache"
+    entrypoint = Path(sys.executable).with_name("vcs-tree")
+    command = (
+        [str(entrypoint), *arguments]
+        if entrypoint.exists()
+        else ["uv", "run", "vcs-tree", *arguments]
+    )
     return subprocess.run(
-        ["uv", "run", "vcs-tree", *arguments],
+        command,
         cwd=cwd,
         env=environment,
         text=True,

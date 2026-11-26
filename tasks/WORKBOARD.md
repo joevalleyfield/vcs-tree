@@ -1,7 +1,7 @@
 # vcs-tree Workboard
 
 > **Status:** Package installed and operational; mechanical predicates and query CLI complete
-> **Last Sync:** 2026-08-16
+> **Last Sync:** 2026-11-26
 
 ## 0. Manual Triage
 
@@ -48,6 +48,7 @@
 ## 2. Recent Closures
 
 <!-- WORKBOARD:CLOSED:START -->
+- `261126-offline-e2e-cli` — Prefer the installed `.venv/bin/vcs-tree` entrypoint in E2E tests so the full suite runs offline without `uv run` network resolution.
 - `260816-document-discoverability` — Make the package's implemented history, pulse, query, and workspace-evidence capabilities discoverable to operators and downstream consumers.
 - `260806-support-review-consumers` — Turn the 2026-08-06 playbook trial into factual, supported affordances that let an external reviewer spend attention on domain judgment rather than ledger mechanics.
 - `260806-project-review-candidate-evidence` — Expose a supported factual projection for current-workspace review questions without emitting review conclusions or requiring private-ledger joins.
