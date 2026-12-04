@@ -42,7 +42,7 @@
 ## 1. Open Queue
 
 <!-- WORKBOARD:OPEN:START -->
-- _No open tasks._
+- `261204-launchd-pulse-template` — Provide standalone `launchd` pulse template, runner, and `--dry-run`/`--uninstall` installer (`local.<hostname>.<user>.vcs-tree.pulse`).
 <!-- WORKBOARD:OPEN:END -->
 
 ## 2. Recent Closures
