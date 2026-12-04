@@ -44,16 +44,16 @@ Give `vcs-tree` a standalone, host-portable `launchd` template, runner, and inst
 - Add tests covering template rendering, label generation, and runner exit-code handling.
 
 ## Evidence
-- `scripts/install-launchd.sh --dry-run` outputs valid XML passing `plutil -lint`.
-- Automated tests pass without touching `~/Library/LaunchAgents/` or live `launchd`.
+- `scripts/install-launchd.sh --dry-run` rendered `local.darkengram.tim.vcs-tree.pulse` and passed `plutil -lint`.
+- `uv run ruff format --check src/vcs_tree tests`, `uv run ruff check src/vcs_tree tests`, and `uv run pytest -q` passed (405 passed, 100.00% statement and branch coverage) without touching `~/Library/LaunchAgents/` or live `launchd`.
+- `uv build` could not run in the offline sandbox (`hatchling>=1.27` not cached locally).
 
 ## Decisions
 - `vcs-tree` owns its own `launchd` template rather than deferring to `agent-boundaries`, so it can stand alone or be coordinated/superseded later.
+- `scripts/run-pulse.sh` treats exit code `3` (partial/warning pulse) as a logged warning and exits `0` so `launchd` does not mark warning pulses as failed runs, while propagating all other non-zero exit codes.
 
 ## Open Fronts
 - Live `launchctl bootstrap` installation awaits explicit human approval after implementation.
 
 ## Next Actions
-1. Inspect `scripts/` and `tests/` conventions in `Projects/vcs-tree`.
-2. Implement template, runner, installer, and tests.
-3. Verify with `plutil -lint` (`--dry-run`) and test suite, then close task.
+- Run `./scripts/install-launchd.sh` when ready to install and bootstrap `local.darkengram.tim.vcs-tree.pulse` on the host.

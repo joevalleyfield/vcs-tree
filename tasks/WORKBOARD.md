@@ -1,7 +1,7 @@
 # vcs-tree Workboard
 
 > **Status:** Package installed and operational; mechanical predicates and query CLI complete
-> **Last Sync:** 2026-11-26
+> **Last Sync:** 2026-12-04
 
 ## 0. Manual Triage
 
@@ -42,21 +42,20 @@
 ## 1. Open Queue
 
 <!-- WORKBOARD:OPEN:START -->
-- `261204-launchd-pulse-template` — Provide standalone `launchd` pulse template, runner, and `--dry-run`/`--uninstall` installer (`local.<hostname>.<user>.vcs-tree.pulse`).
+- _No open tasks._
 <!-- WORKBOARD:OPEN:END -->
 
 ## 2. Recent Closures
 
 <!-- WORKBOARD:CLOSED:START -->
-- `261126-offline-e2e-cli` — Prefer the installed `.venv/bin/vcs-tree` entrypoint in E2E tests so the full suite runs offline without `uv run` network resolution.
+- `261204-launchd-pulse-template` — Give `vcs-tree` a standalone, host-portable `launchd` template, runner, and installer for nightly history pulsing so it can run independently of any coordinator or agent harness.
+- `261126-offline-e2e-cli` — Allow `tests/test_e2e_workflow.py` and `tests/test_query_e2e.py` to invoke the installed `vcs-tree` console-script entrypoint in the active Python environment without requiring net...
 - `260816-document-discoverability` — Make the package's implemented history, pulse, query, and workspace-evidence capabilities discoverable to operators and downstream consumers.
 - `260806-support-review-consumers` — Turn the 2026-08-06 playbook trial into factual, supported affordances that let an external reviewer spend attention on domain judgment rather than ledger mechanics.
 - `260806-project-review-candidate-evidence` — Expose a supported factual projection for current-workspace review questions without emitting review conclusions or requiring private-ledger joins.
 - `260806-operationalize-query-index` — Make several factual questions over one accepted observation observable, reusable, and safe for recurring playbook execution.
 - `260806-history-completeness-and-bookmarks` — Make incomplete-history reports explainable and mode-aware so downstream dispatchers can distinguish tool gaps from repository movement.
 - `260806-group-movement-evidence` — Present factual movement as compact repository/change groups with descriptions, paths, and completeness so consumers do not reconstruct meaning from repeated low-level labels.
-- `260806-extend-temporal-index` — 260806 extend temporal index
-- `260806-expose-workspace-family-identity` — 260806 expose workspace family identity
 <!-- WORKBOARD:CLOSED:END -->
 
 ### Curated closure evidence
