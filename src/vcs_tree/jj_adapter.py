@@ -111,7 +111,7 @@ def _parse_history(line: str) -> dict:
         "parents": [_id(parent) for parent in parents.split() if parent],
         "author": {"name": author, "email": email, "timestamp": authored},
         "committer": {"name": committer, "email": committer_email, "timestamp": committed},
-        "summary": description,
+        "summary": description.splitlines()[0] if description else "",
     }
 
 
@@ -384,7 +384,18 @@ class JjAdapter:
             target = pointer
             if pointer.is_file():
                 target = (pointer.parent / pointer.read_text(encoding="utf-8").strip()).resolve()
-            value = (target / "config-id").read_text(encoding="utf-8").strip().lower()
+            if not target.is_dir():
+                raise FileNotFoundError(target)
+            config_id_path = target / "config-id"
+            if not config_id_path.exists():
+                family = {
+                    "family_id": None,
+                    "kind": "jj_operation_store",
+                    "source": "config-id",
+                    "outcome": _outcome(CollectionState.COMPLETE).to_dict(),
+                }
+                return family, _outcome(CollectionState.COMPLETE)
+            value = config_id_path.read_text(encoding="utf-8").strip().lower()
             if not value:
                 raise ValueError("jj config-id is empty")
         except (OSError, ValueError) as exc:
@@ -494,7 +505,7 @@ class JjAdapter:
             'author.name() ++ "\\x00" ++ author.email() ++ "\\x00" ++ '
             'author.timestamp() ++ "\\x00" ++ committer.name() ++ "\\x00" ++ '
             'committer.email() ++ "\\x00" ++ committer.timestamp() ++ "\\x00" ++ '
-            'description.first_line() ++ "\\n"'
+            'description.first_line() ++ "\\x1e"'
         )
         output, error = self._call(
             ("log", "-r", "all()", "--no-graph", "--ignore-working-copy", "-T", template),
@@ -504,7 +515,9 @@ class JjAdapter:
             return (), _outcome(CollectionState.ERROR, error)
         history = []
         errors = []
-        for line in output.splitlines():
+        records = output.split("\x1e") if "\x1e" in output else output.splitlines()
+        for record in records:
+            line = record.strip("\n")
             if not line:
                 continue
             try:

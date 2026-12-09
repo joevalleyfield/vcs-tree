@@ -109,7 +109,7 @@ def _parse_commit(line: str) -> dict:
         "parents": parent_ids,
         "author": {"name": author, "email": author_email, "timestamp": author_time},
         "committer": {"name": committer, "email": committer_email, "timestamp": committer_time},
-        "summary": summary,
+        "summary": summary.splitlines()[0] if summary else "",
     }
 
 
@@ -386,7 +386,7 @@ class GitAdapter:
         output, error = self._call(
             (
                 "log",
-                "--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%s",
+                "--format=%H%x00%P%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%s%x1e",
                 *values,
             ),
             "git.history",
@@ -398,7 +398,10 @@ class GitAdapter:
                 HistoryBoundary(HistoryBoundaryState.UNKNOWN),
             )
         try:
-            history = tuple(_parse_commit(line) for line in output.splitlines() if line)
+            records = output.split("\x1e") if "\x1e" in output else output.splitlines()
+            history = tuple(
+                _parse_commit(record.strip("\n")) for record in records if record.strip("\n")
+            )
         except ValueError as exc:
             return (
                 (),

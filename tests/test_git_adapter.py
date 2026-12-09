@@ -292,3 +292,21 @@ def test_linked_git_worktree_is_explicitly_not_observed(tmp_path):
         CollectionState.NOT_REQUESTED
     )
     assert adapter._working_copy_outcomes(())[0].state is CollectionState.NOT_REQUESTED
+
+
+def test_git_history_parses_record_separator_with_embedded_newlines(tmp_path):
+    records = (
+        "ABC\x00\x00Alice\x00a@example\x002026-01-01T00:00:00Z"
+        "\x00Bob\x00b@example\x002026-01-02T00:00:00Z\x00first line\r\nembedded\n"
+        "\x1e\n"
+        "DEF\x00ABC\x00Alice\x00a@example\x002026-01-03T00:00:00Z"
+        "\x00Bob\x00b@example\x002026-01-03T00:00:00Z\x00second\x1e\n"
+    )
+    history, outcome, boundary = GitAdapter(
+        tmp_path, runner=lambda _command: completed(records)
+    )._history(({"object_id": {"value": "def"}, "peeled_object_id": None},))
+    assert outcome.state is CollectionState.COMPLETE
+    assert boundary.state is HistoryBoundaryState.COMPLETE
+    assert [item["object_id"]["value"] for item in history] == ["abc", "def"]
+    assert history[0]["summary"] == "first line"
+    assert history[1]["summary"] == "second"

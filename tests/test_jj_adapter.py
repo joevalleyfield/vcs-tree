@@ -101,6 +101,9 @@ def test_workspace_family_unknown_when_config_id_is_unavailable(tmp_path):
     assert observation.workspace_family["family_id"] is None
     assert observation.workspace_family["outcome"]["state"] == "error"
     (tmp_path / ".jj" / "repo").mkdir()
+    family, outcome = JjAdapter(tmp_path)._workspace_family()
+    assert family["family_id"] is None
+    assert outcome.state is CollectionState.COMPLETE
     (tmp_path / ".jj" / "repo" / "config-id").write_text("\n", encoding="utf-8")
     family, outcome = JjAdapter(tmp_path)._workspace_family()
     assert family["family_id"] is None
@@ -341,3 +344,17 @@ def test_real_jj_observation_snapshots_edited_file_into_current_change(tmp_path)
     assert working_copy["current"]["object_id"]["value"] != before
     assert {item["path"] for item in working_copy["entries"]} == {"draft.txt"}
     assert observation.collection["history"].state is CollectionState.COMPLETE
+
+
+def test_history_parses_record_separator_with_embedded_newlines(tmp_path):
+    records = (
+        "ABC\x00chg1\x00\x00Alice\x00a@example\x002026-01-01T00:00:00Z"
+        "\x00Bob\x00b@example\x002026-01-02T00:00:00Z\x00first line\nsecond line\r\nthird\x1e"
+        "DEF\x00chg2\x00ABC\x00Alice\x00a@example\x002026-01-03T00:00:00Z"
+        "\x00Bob\x00b@example\x002026-01-03T00:00:00Z\x00clean summary\x1e"
+    )
+    history, outcome = JjAdapter(tmp_path, runner=lambda _command: completed(records))._history()
+    assert outcome.state is CollectionState.COMPLETE
+    assert [item["object_id"]["value"] for item in history] == ["abc", "def"]
+    assert history[0]["summary"] == "first line"
+    assert history[1]["summary"] == "clean summary"

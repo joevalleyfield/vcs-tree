@@ -1,7 +1,7 @@
 # vcs-tree Workboard
 
 > **Status:** Package installed and operational; mechanical predicates and query CLI complete
-> **Last Sync:** 2026-12-04
+> **Last Sync:** 2026-12-09
 
 ## 0. Manual Triage
 
@@ -48,6 +48,7 @@
 ## 2. Recent Closures
 
 <!-- WORKBOARD:CLOSED:START -->
+- `261209-config-id-and-history-record-parsing` — Fix two `vcs-tree` collection bugs surfaced by the generation 36 nightly pulse (`exit 3`, 60 repositories with stage errors): 1. Missing `.jj/repo/config-id` files in untouched/old...
 - `261204-launchd-pulse-template` — Give `vcs-tree` a standalone, host-portable `launchd` template, runner, and installer for nightly history pulsing so it can run independently of any coordinator or agent harness.
 - `261126-offline-e2e-cli` — Allow `tests/test_e2e_workflow.py` and `tests/test_query_e2e.py` to invoke the installed `vcs-tree` console-script entrypoint in the active Python environment without requiring net...
 - `260816-document-discoverability` — Make the package's implemented history, pulse, query, and workspace-evidence capabilities discoverable to operators and downstream consumers.
@@ -55,7 +56,6 @@
 - `260806-project-review-candidate-evidence` — Expose a supported factual projection for current-workspace review questions without emitting review conclusions or requiring private-ledger joins.
 - `260806-operationalize-query-index` — Make several factual questions over one accepted observation observable, reusable, and safe for recurring playbook execution.
 - `260806-history-completeness-and-bookmarks` — Make incomplete-history reports explainable and mode-aware so downstream dispatchers can distinguish tool gaps from repository movement.
-- `260806-group-movement-evidence` — Present factual movement as compact repository/change groups with descriptions, paths, and completeness so consumers do not reconstruct meaning from repeated low-level labels.
 <!-- WORKBOARD:CLOSED:END -->
 
 ### Curated closure evidence
