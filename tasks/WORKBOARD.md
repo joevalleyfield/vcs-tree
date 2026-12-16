@@ -1,7 +1,7 @@
 # vcs-tree Workboard
 
 > **Status:** Package installed and operational; mechanical predicates and query CLI complete
-> **Last Sync:** 2026-12-09
+> **Last Sync:** 2026-12-16
 
 ## 0. Manual Triage
 
@@ -48,6 +48,7 @@
 ## 2. Recent Closures
 
 <!-- WORKBOARD:CLOSED:START -->
+- `261216-blocking-scan-and-shallow-boundary-category` — Add a foreground `--blocking` option to `vcs-tree` so callers can wait for all repository status checks to finish without partial stall output or early background-deadline cancella...
 - `261209-config-id-and-history-record-parsing` — Fix two `vcs-tree` collection bugs surfaced by the generation 36 nightly pulse (`exit 3`, 60 repositories with stage errors): 1. Missing `.jj/repo/config-id` files in untouched/old...
 - `261204-launchd-pulse-template` — Give `vcs-tree` a standalone, host-portable `launchd` template, runner, and installer for nightly history pulsing so it can run independently of any coordinator or agent harness.
 - `261126-offline-e2e-cli` — Allow `tests/test_e2e_workflow.py` and `tests/test_query_e2e.py` to invoke the installed `vcs-tree` console-script entrypoint in the active Python environment without requiring net...
@@ -55,7 +56,6 @@
 - `260806-support-review-consumers` — Turn the 2026-08-06 playbook trial into factual, supported affordances that let an external reviewer spend attention on domain judgment rather than ledger mechanics.
 - `260806-project-review-candidate-evidence` — Expose a supported factual projection for current-workspace review questions without emitting review conclusions or requiring private-ledger joins.
 - `260806-operationalize-query-index` — Make several factual questions over one accepted observation observable, reusable, and safe for recurring playbook execution.
-- `260806-history-completeness-and-bookmarks` — Make incomplete-history reports explainable and mode-aware so downstream dispatchers can distinguish tool gaps from repository movement.
 <!-- WORKBOARD:CLOSED:END -->
 
 ### Curated closure evidence

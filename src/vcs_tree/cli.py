@@ -41,6 +41,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Spell out repo types (jj, git) instead of unicode",
     )
+    parser.add_argument(
+        "--blocking",
+        action="store_true",
+        help="Wait for all repositories to finish before printing results",
+    )
     return parser
 
 
@@ -98,7 +103,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if values and values[0] == "history":
         return _history_main(_build_history_parser().parse_args(values[1:]))
     args = build_parser().parse_args(values)
-    vcs_tree(args.path, tree_mode=not args.flat, text_symbols=args.text_symbols)
+    vcs_tree(
+        args.path,
+        tree_mode=not args.flat,
+        text_symbols=args.text_symbols,
+        blocking=args.blocking,
+    )
     return 0
 
 

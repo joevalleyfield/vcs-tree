@@ -442,6 +442,43 @@ def test_vcs_tree_cancels_worker_at_background_deadline(monkeypatch, tmp_path, c
     assert "(done @" in capsys.readouterr().out
 
 
+def test_vcs_tree_blocking_waits_past_stall_and_deadline(monkeypatch, tmp_path, capsys):
+    first_repo = tmp_path / "first"
+    second_repo = tmp_path / "second"
+    first_repo.mkdir()
+    second_repo.mkdir()
+    cache = tmp_path / "status.json"
+    result = {
+        "type": "git",
+        "status": "",
+        "commit_date": None,
+        "date_error": None,
+        "error": None,
+    }
+    completed_future = FakeFuture(result)
+    slow_future = FakeFuture(result, done=False, done_sequence=[False, False, False, True])
+    clock = FakeClock(scanner.BACKGROUND_WAIT + 5)
+    executor = FakeExecutor([completed_future, slow_future])
+    monkeypatch.setattr(
+        scanner,
+        "find_repo_roots",
+        lambda _path: {"jj": [], "git": [first_repo, second_repo]},
+    )
+    monkeypatch.setattr(scanner, "ThreadPoolExecutor", lambda **_kwargs: executor)
+    monkeypatch.setattr(scanner.time, "time", clock.time)
+    monkeypatch.setattr(scanner.time, "sleep", clock.sleep)
+    monkeypatch.setattr(scanner, "get_cache_path", lambda _path: cache)
+
+    scanner.vcs_tree(tmp_path, blocking=True)
+
+    captured = capsys.readouterr()
+    assert not slow_future.cancelled
+    assert "(listening @" not in captured.out
+    assert "(done @" in captured.out
+    assert "[collecting in background:" not in captured.err
+    assert set(json.loads(cache.read_text())["results"]) == {"first", "second"}
+
+
 def test_scan_repos_records_worker_error(monkeypatch, tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()

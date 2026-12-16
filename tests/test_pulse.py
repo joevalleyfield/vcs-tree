@@ -342,6 +342,8 @@ def test_snapshot_warning_extraction_and_default_fake_delta_fallback():
     )
     warnings = _snapshot_warnings(document)
     assert len(warnings) == 2
+    by_kind = {item["kind"]: item for item in warnings}
+    assert by_kind["boundary"]["category"] == "informational"
     source = snapshot("source", 3)
     target = snapshot("target", 4)
     pulse = PulseOrchestrator(
@@ -359,6 +361,47 @@ def test_snapshot_warning_extraction_and_default_fake_delta_fallback():
     ).run("/workspace")
     assert pulse.movement["state"] == "empty"
     assert _pulse_repository({"repository_key": "a", "locations": [{}]}, ())["path"] is None
+
+
+def test_shallow_boundary_is_informational_and_excluded_from_warning_counts():
+    def shallow_snapshot(snap_id: str, gen: int) -> SnapshotEnvelope:
+        return SnapshotEnvelope(
+            snap_id,
+            "2026-12-16T00:00:00Z",
+            {"name": "vcs-tree"},
+            HistoryStore("ledger", gen, writer_id="writer"),
+            {"root": "/workspace", "outcome": {"state": "complete", "errors": []}},
+            (
+                {
+                    "repository_key": "repo-1",
+                    "mode": "git",
+                    "collection": {"identity": {"state": "complete", "errors": []}},
+                    "history_boundary": {"state": "shallow"},
+                },
+            ),
+        )
+
+    source = shallow_snapshot("s1", 1)
+    target = shallow_snapshot("s2", 2)
+    pulse = PulseOrchestrator(
+        FakeLedger([entry(source)]),
+        collector_factory=lambda _: FakeCollector(target),
+        delta_factory=lambda _: type(
+            "Delta",
+            (),
+            {
+                "calculate": lambda self, old, new: FakeDelta(
+                    CollectionOutcome(CollectionState.COMPLETE), ()
+                )
+            },
+        )(),
+    ).run("/workspace")
+    assert pulse.outcome.state is CollectionState.COMPLETE
+    assert pulse.summary["new_warnings"] == 0
+    assert pulse.summary["persistent_warnings"] == 0
+    assert pulse.summary["recovered_warnings"] == 0
+    assert pulse.summary["informational_boundaries"] == 1
+    assert pulse.warnings[0]["category"] == "informational"
 
 
 def test_pulse_repository_preserves_workspace_family_identity():

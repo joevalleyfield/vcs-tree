@@ -81,6 +81,8 @@ def render_summary(document: Mapping[str, Any]) -> str:
         f"{summary.get('persistent_warnings', 0)} persistent, "
         f"{summary.get('recovered_warnings', 0)} recovered"
     )
+    if summary.get("informational_boundaries", 0):
+        lines.append(f"boundaries: {summary['informational_boundaries']} shallow")
     return "\n".join(lines)
 
 

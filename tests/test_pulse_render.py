@@ -78,3 +78,10 @@ def test_summary_renders_compact_movement_groups():
     assert "C1: rewrite" in summary
     assert "versions: v2" in summary
     assert "task path: task_path_modified tasks/open/x.md" in summary
+
+
+def test_summary_renders_informational_shallow_boundaries():
+    value = document()
+    value["summary"]["informational_boundaries"] = 3
+    summary = render_summary(value)
+    assert "boundaries: 3 shallow" in summary

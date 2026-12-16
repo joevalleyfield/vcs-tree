@@ -335,7 +335,7 @@ def save_cache(results, start_dir):
         json.dump(cache_data, cache_handle, indent=2)
 
 
-def vcs_tree(start_dir=".", tree_mode=False, text_symbols=False):
+def vcs_tree(start_dir=".", tree_mode=False, text_symbols=False, blocking=False):
     """Scan repositories, display their state, and update the cache."""
     start_dir = Path(start_dir).resolve()
     start_time = time.time()
@@ -360,7 +360,7 @@ def vcs_tree(start_dir=".", tree_mode=False, text_symbols=False):
         last_completion_time = start_time
         stall_threshold = 2.0
 
-        while time.time() - start_time < BACKGROUND_WAIT:
+        while blocking or time.time() - start_time < BACKGROUND_WAIT:
             elapsed = time.time() - start_time
             now = time.time()
             for future in futures_list:
@@ -383,7 +383,12 @@ def vcs_tree(start_dir=".", tree_mode=False, text_symbols=False):
                         "error": str(error)[:50],
                     }
 
-            if not display_shown and results and now - last_completion_time >= stall_threshold:
+            if (
+                not blocking
+                and not display_shown
+                and results
+                and now - last_completion_time >= stall_threshold
+            ):
                 print(
                     format_results(
                         results,
@@ -398,7 +403,7 @@ def vcs_tree(start_dir=".", tree_mode=False, text_symbols=False):
                 print(f"[collecting in background: {still_running} repos...]", file=sys.stderr)
                 display_shown = True
 
-            if all(future.done() for future in futures_list):
+            if len(results) == len(futures_list):
                 break
             time.sleep(0.1)
 

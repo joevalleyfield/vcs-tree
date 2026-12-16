@@ -410,6 +410,10 @@ def _movement_groups(
     return sorted(groups.values(), key=lambda item: str(item["group_key"]))
 
 
+def _is_informational(item: Mapping[str, Any]) -> bool:
+    return item.get("category") == "informational"
+
+
 def _summary(
     observed: int,
     movement: int,
@@ -417,14 +421,26 @@ def _summary(
     task_events: int,
     warnings: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, int]:
+    warning_items = tuple(warnings)
     return {
         "observed_repositories": observed,
         "movement_repositories": movement,
         "no_op_repositories": no_ops,
         "task_path_events": task_events,
-        "new_warnings": sum(item.get("lifecycle") == "new" for item in warnings),
-        "persistent_warnings": sum(item.get("lifecycle") == "persistent" for item in warnings),
-        "recovered_warnings": sum(item.get("lifecycle") == "recovered" for item in warnings),
+        "new_warnings": sum(
+            item.get("lifecycle") == "new" and not _is_informational(item) for item in warning_items
+        ),
+        "persistent_warnings": sum(
+            item.get("lifecycle") == "persistent" and not _is_informational(item)
+            for item in warning_items
+        ),
+        "recovered_warnings": sum(
+            item.get("lifecycle") == "recovered" and not _is_informational(item)
+            for item in warning_items
+        ),
+        "informational_boundaries": sum(
+            _is_informational(item) and bool(item.get("target_present")) for item in warning_items
+        ),
     }
 
 
@@ -455,6 +471,7 @@ def _snapshot_warnings(snapshot: SnapshotEnvelope) -> tuple[dict[str, Any], ...]
                     "kind": "boundary",
                     "stage": boundary,
                     "affected_event_class": "ancestry",
+                    "category": "informational" if boundary == "shallow" else "warning",
                 }
             )
     return tuple(warnings)

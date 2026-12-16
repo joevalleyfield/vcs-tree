@@ -16,8 +16,8 @@ def test_main_forwards_cli_options(monkeypatch):
     scan = Mock()
     monkeypatch.setattr(cli, "vcs_tree", scan)
 
-    assert cli.main(["somewhere", "--flat", "--text-symbols"]) == 0
-    scan.assert_called_once_with("somewhere", tree_mode=False, text_symbols=True)
+    assert cli.main(["somewhere", "--flat", "--text-symbols", "--blocking"]) == 0
+    scan.assert_called_once_with("somewhere", tree_mode=False, text_symbols=True, blocking=True)
 
 
 def test_parser_defaults_to_current_directory(monkeypatch):
@@ -25,7 +25,7 @@ def test_parser_defaults_to_current_directory(monkeypatch):
     monkeypatch.setattr(cli, "vcs_tree", scan)
 
     assert cli.main([]) == 0
-    scan.assert_called_once_with(".", tree_mode=True, text_symbols=False)
+    scan.assert_called_once_with(".", tree_mode=True, text_symbols=False, blocking=False)
 
 
 def test_help_exits_successfully(capsys):
