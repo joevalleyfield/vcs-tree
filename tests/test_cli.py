@@ -370,6 +370,26 @@ def test_history_delta_events_only_json_filters_noops(tmp_path, monkeypatch, cap
     assert json.loads(capsys.readouterr().out)["status"] == "error"
 
 
+def test_history_migrate_and_prune_cli(tmp_path, capsys):
+    state = tmp_path / "state"
+    ledger = HistoryLedger.create(state, writer_id="writer")
+    g1 = ledger.commit_generation(writer_id="writer")
+    g2 = ledger.commit_generation(writer_id="writer")
+    ledger.record_snapshot("s1", g1, manifest={"snapshot_id": "s1"}, writer_id="writer")
+    ledger.record_snapshot("s2", g2, manifest={"snapshot_id": "s2"}, writer_id="writer")
+
+    assert cli.main(["history", "migrate", "--state-root", str(state)]) == 0
+    assert json.loads(capsys.readouterr().out)["migrated"] == 0
+
+    assert cli.main(["history", "prune", "--state-root", str(state), "--retain", "1"]) == 0
+    pruned = json.loads(capsys.readouterr().out)
+    assert pruned["retained_snapshots"] == 1
+    assert pruned["archived_snapshots"] == 1
+
+    assert cli.main(["history", "inspect", "--state-root", str(state), "--verify"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "ok"
+
+
 def test_history_pulse_formats_and_exit_mapping(tmp_path, monkeypatch, capsys):
     state = tmp_path / "state"
     HistoryLedger.create(state, writer_id="writer")

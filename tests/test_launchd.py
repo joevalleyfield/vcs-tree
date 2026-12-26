@@ -131,6 +131,9 @@ def test_run_pulse_handles_exit_codes(tmp_path: Path) -> None:
             tmp_path / f"vcs-tree-{simulated_rc}",
             f"""#!/usr/bin/env bash
 echo "ARGS:$*"
+if [ "$2" = "prune" ]; then
+  exit 0
+fi
 exit {simulated_rc}
 """,
         )

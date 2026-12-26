@@ -36,11 +36,18 @@ rc=$?
 set -e
 
 case "$rc" in
-  0)
-    echo "[$(timestamp)] Completed vcs-tree history pulse (exit 0)"
-    exit 0
-    ;;
-  3)
+  0|3)
+    set +e
+    "$vcs_tree_bin" history prune --state-root "$state_root" >/dev/null
+    prune_rc=$?
+    set -e
+    if [ "$prune_rc" -ne 0 ]; then
+      echo "[$(timestamp)] Warning: vcs-tree history prune failed (exit ${prune_rc})" >&2
+    fi
+    if [ "$rc" -eq 0 ]; then
+      echo "[$(timestamp)] Completed vcs-tree history pulse (exit 0)"
+      exit 0
+    fi
     echo "[$(timestamp)] Completed vcs-tree history pulse with warnings/partial status (exit 3)"
     exit 3
     ;;

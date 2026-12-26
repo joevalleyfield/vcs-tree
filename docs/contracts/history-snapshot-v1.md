@@ -50,9 +50,12 @@ The ledger MUST be content-addressed by repository key, native object kind, and
 native object ID. Re-observing an object MUST NOT duplicate its immutable
 record.
 
-V1 retains observed objects indefinitely. An object that later becomes
-unreachable MUST remain in the ledger. Ref deletion MUST NOT erase previously
-observed objects.
+V1 retains observed objects across active snapshots; ref deletion within an
+active observation window MUST NOT erase previously observed objects. Operators
+MAY bound the hot working set via `vcs-tree history prune` (rolling older
+snapshots out of `snapshots.json` into a cold `archive/` directory and
+mark-and-sweeping objects no longer referenced by hot snapshots, setting
+`retention: "bounded"` in `manifest.json`).
 
 The ledger contains:
 

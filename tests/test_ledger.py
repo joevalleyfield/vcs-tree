@@ -319,3 +319,194 @@ def test_invalid_temporal_index_metadata_rebuilds(change, tmp_path):
     invalid = {**expected, **change}
     ledger_module._atomic_write(ledger.root / ledger._TEMPORAL, invalid)
     assert ledger.read_temporal_index() == expected
+
+
+def test_split_snapshot_storage_lazy_open_and_corrupt_gzip(tmp_path):
+    root = tmp_path / "state"
+    ledger = HistoryLedger.create(root, writer_id="writer-a")
+    gen = ledger.commit_generation(writer_id="writer-a")
+    store = HistoryStore(ledger.store_id, gen, writer_id="writer-a")
+    env = SnapshotEnvelope("s1", "2026-12-26T00:00:00Z", {}, store, {"root": "/w"}, ())
+    ledger.record_snapshot("s1", gen, manifest=env.to_dict(), writer_id="writer-a")
+
+    # Corrupt objects.json should NOT break lazy open or read_snapshot_index.
+    (root / "objects.json").write_text("broken", encoding="utf-8")
+    lazy = HistoryLedger.open(root, verify_components=False)
+    assert lazy.read_snapshot_index()[0]["manifest_file"] == "snapshots/s1.json.gz"
+    assert lazy.read_snapshot_manifest("s1")["snapshot_id"] == "s1"
+    assert lazy.read_snapshot_manifest("missing") is None
+
+    # Corrupt gzip manifest raises LedgerCorruptError.
+    (root / "snapshots" / "s1.json.gz").write_bytes(b"not-gzip")
+    with pytest.raises(LedgerCorruptError):
+        lazy.read_snapshot_manifest("s1")
+
+    # Non-dict manifest payload raises LedgerCorruptError.
+    ledger_module._atomic_write_gzip(root / "snapshots" / "s1.json.gz", ["bad"])
+    with pytest.raises(LedgerCorruptError):
+        lazy.read_snapshot_manifest("s1")
+
+
+def test_migrate_and_prune_archive_and_sweep_objects(tmp_path):
+    root = tmp_path / "state"
+    ledger = HistoryLedger.create(root, writer_id="writer-a")
+    # Write objects: a -> parent p1 -> grandparent p0 (kept via s2), orphan z (pruned).
+    ledger.append_objects(
+        [
+            {
+                "repository_key": "repo-0001",
+                "kind": "commit",
+                "object_id": {"algorithm": "sha1", "value": "p0"},
+                "parents": ["not-a-mapping"],
+            },
+            {
+                "repository_key": "repo-0001",
+                "kind": "commit",
+                "object_id": {"algorithm": "sha1", "value": "p1"},
+                "parents": [{"algorithm": "sha1", "value": "p0"}],
+            },
+            {
+                "repository_key": "repo-0001",
+                "kind": "commit",
+                "object_id": {"algorithm": "sha1", "value": "a"},
+                "parents": [{"algorithm": "sha1", "value": "p1"}],
+            },
+            {
+                "repository_key": "repo-0001",
+                "kind": "commit",
+                "object_id": {"algorithm": "sha1", "value": "z"},
+                "parents": [],
+            },
+        ],
+        writer_id="writer-a",
+    )
+    # Also inject one malformed object entry without object_id.value to verify defensive skipping.
+    objs = ledger.read_objects()
+    objs["bad:key"] = {"repository_key": "repo-0001", "kind": "commit", "object_id": {}}
+    ledger_module._atomic_write(root / "objects.json", objs)
+    ledger._objects_cache = None
+
+    g1 = ledger.commit_generation(writer_id="writer-a")
+    g2 = ledger.commit_generation(writer_id="writer-a")
+    g3 = ledger.commit_generation(writer_id="writer-a")
+
+    def make_manifest(sid, gen, obj_val):
+        return {
+            "schema": "vcs-tree.history-snapshot",
+            "schema_version": 1,
+            "snapshot_id": sid,
+            "captured_at": f"2026-12-26T0{gen}:00:00Z",
+            "history_store": {"store_id": ledger.store_id, "generation": gen},
+            "scan": {"root": "/w", "outcome": {"state": "complete", "errors": []}},
+            "repositories": [
+                {
+                    "repository_key": "repo-0001",
+                    "roots": [{"algorithm": "sha1", "value": obj_val}],
+                    "workspaces": [
+                        {
+                            "head": obj_val,
+                            "current": {"object_id": {"value": obj_val}},
+                            "parents": [{"value": "p1"}],
+                        }
+                    ],
+                    "refs": [
+                        {
+                            "object_id": {"value": obj_val},
+                            "peeled_object_id": None,
+                            "targets": [{"value": obj_val}],
+                            "removed_targets": [],
+                            "added_targets": [],
+                        }
+                    ],
+                    "bookmarks": [],
+                    "change_graph": {
+                        "visible_heads": [{"object_id": {"value": obj_val}}],
+                        "changes": [
+                            {
+                                "change_id": "c1",
+                                "versions": [
+                                    {
+                                        "object_id": {"value": obj_val},
+                                        "parents": [{"object_id": {"value": "p1"}}],
+                                    }
+                                ],
+                            }
+                        ],
+                    },
+                }
+            ],
+        }
+
+    # Simulate legacy inline snapshots.json with 1 inline entry + 1 bare entry.
+    legacy_entries = [
+        {"snapshot_id": "s1", "generation": g1, "manifest": make_manifest("s1", g1, "z")},
+        {"snapshot_id": "bare", "generation": 0},
+    ]
+    ledger_module._atomic_write(root / "snapshots.json", legacy_entries)
+    assert ledger.read_snapshot_manifest("s1")["snapshot_id"] == "s1"
+    migrated = ledger.migrate_snapshots(writer_id="writer-a")
+    assert migrated["migrated"] == 1
+    assert (root / "snapshots.json.bak").is_file()
+    assert (root / "snapshots" / "s1.json.gz").is_file()
+    # Second migrate is a no-op; migrate when .bak already exists reuses existing .bak.
+    assert ledger.migrate_snapshots(writer_id="writer-a")["migrated"] == 0
+    idx = ledger.read_snapshot_index()
+    idx.append({"snapshot_id": "s2", "generation": g2, "manifest": make_manifest("s2", g2, "a")})
+    ledger_module._atomic_write(root / "snapshots.json", idx)
+    assert ledger.migrate_snapshots(writer_id="writer-a")["migrated"] == 1
+
+    # Add an older inline entry, a missing-file entry, and a bare kept entry for prune coverage.
+    idx = ledger.read_snapshot_index()
+    idx.extend(
+        [
+            {"snapshot_id": "s0", "generation": 0, "manifest": make_manifest("s0", 0, "z")},
+            {
+                "snapshot_id": "s-missing",
+                "generation": 0,
+                "manifest_file": "snapshots/missing.json.gz",
+            },
+            {"snapshot_id": "s3-bare", "generation": g3},
+        ]
+    )
+    ledger_module._atomic_write(root / "snapshots.json", idx)
+
+    with pytest.raises(ContractError):
+        ledger.prune(retain=0, writer_id="writer-a")
+
+    pruned = ledger.prune(retain=2, writer_id="writer-a")
+    assert pruned["retained_snapshots"] == 2
+    assert pruned["archived_snapshots"] == 4
+    assert pruned["pruned_objects"] == 2  # z + bad:key
+    assert pruned["retained_objects"] == 3  # a, p1, p0
+    assert (root / "archive" / "s0.json.gz").is_file()
+    assert (root / "archive" / "s1.json.gz").is_file()
+    # Second prune with nothing to roll off or sweep is a clean no-op.
+    second = ledger.prune(retain=2, writer_id="writer-a")
+    assert second["archived_snapshots"] == 0
+    assert second["pruned_objects"] == 0
+
+
+def test_collect_manifest_object_refs_skips_non_mapping_entries():
+    refs = ledger_module._collect_manifest_object_refs(
+        {
+            "repositories": [
+                "bad",
+                {"repository_key": ""},
+                {
+                    "repository_key": "r1",
+                    "roots": [{"value": ""}],
+                    "workspaces": ["bad", {"current": "bad", "parents": []}],
+                    "refs": ["bad"],
+                    "change_graph": None,
+                },
+                {
+                    "repository_key": "r2",
+                    "change_graph": {
+                        "visible_heads": ["bad"],
+                        "changes": ["bad", {"versions": ["bad", {"parents": ["bad"]}]}],
+                    },
+                },
+            ]
+        }
+    )
+    assert refs == set()

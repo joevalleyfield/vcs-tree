@@ -41,8 +41,6 @@ def _root(manifest: Mapping[str, Any] | SnapshotEnvelope) -> str:
 
 def _entry_manifest(entry: Mapping[str, Any]) -> SnapshotEnvelope:
     manifest = entry.get("manifest")
-    if not isinstance(manifest, Mapping):
-        raise PulseSelectionError("snapshot_not_found", "snapshot has no retained manifest")
     try:
         return SnapshotEnvelope.from_dict(manifest)
     except ContractError as exc:
@@ -71,9 +69,8 @@ class PulseOrchestrator:
 
     def run(self, path: str | Path, *, from_snapshot: str | None = None) -> PulseEnvelope:
         scope = str(Path(path).resolve())
-        entries = self.ledger.read_snapshots()
-        candidates = self._candidates(entries, scope)
-        source, selection = self._select(candidates, scope, from_snapshot)
+        entries = self._index_entries()
+        source, selection = self._select(entries, scope, from_snapshot)
         target_result = self.collector_factory(self.ledger).collect(scope)
         target = target_result.envelope
         if source is None:
@@ -89,36 +86,53 @@ class PulseOrchestrator:
             )
         return self._selected(source, target, delta, enrichment, selection)
 
-    def _candidates(
-        self, entries: Iterable[Mapping[str, Any]], scope: str
-    ) -> list[tuple[Mapping[str, Any], SnapshotEnvelope]]:
-        result = []
-        for entry in entries:
+    def _index_entries(self) -> list[Mapping[str, Any]]:
+        if hasattr(self.ledger, "read_snapshot_index"):
+            return self.ledger.read_snapshot_index()
+        return self.ledger.read_snapshots()
+
+    def _load_manifest(self, entry: Mapping[str, Any]) -> SnapshotEnvelope:
+        if isinstance(entry.get("manifest"), Mapping):
+            return _entry_manifest(entry)
+        snapshot_id = entry.get("snapshot_id")
+        if (
+            isinstance(snapshot_id, str)
+            and snapshot_id
+            and hasattr(self.ledger, "read_snapshot_manifest")
+        ):
+            manifest = self.ledger.read_snapshot_manifest(snapshot_id)
+            if isinstance(manifest, Mapping):
+                return _entry_manifest({"manifest": manifest})
+        raise PulseSelectionError("snapshot_not_found", "snapshot has no retained manifest")
+
+    def _is_candidate_entry(self, entry: Mapping[str, Any], scope: str) -> bool:
+        if isinstance(entry.get("manifest"), Mapping):
             try:
                 manifest = _entry_manifest(entry)
             except PulseSelectionError:
-                continue
-            if manifest.history_store.store_id != self.ledger.store_id:
-                continue
-            if _root(manifest) != scope:
-                continue
-            result.append((entry, manifest))
-        return result
+                return False
+            return (
+                manifest.history_store.store_id == self.ledger.store_id and _root(manifest) == scope
+            )
+        if not entry.get("manifest_file"):
+            return False
+        store_id = entry.get("store_id")
+        top_path = entry.get("top_path")
+        if store_id != self.ledger.store_id or not isinstance(top_path, str):
+            return False
+        return str(Path(top_path).resolve()) == scope
 
     def _select(
         self,
-        candidates: list[tuple[Mapping[str, Any], SnapshotEnvelope]],
+        entries: list[Mapping[str, Any]],
         scope: str,
         requested: str | None,
     ) -> tuple[SnapshotEnvelope | None, str]:
         if requested is not None:
-            all_entries = self.ledger.read_snapshots()
-            entry = next(
-                (item for item in all_entries if item.get("snapshot_id") == requested), None
-            )
+            entry = next((item for item in entries if item.get("snapshot_id") == requested), None)
             if entry is None:
                 raise PulseSelectionError("snapshot_not_found")
-            manifest = _entry_manifest(entry)
+            manifest = self._load_manifest(entry)
             if manifest.history_store.store_id != self.ledger.store_id:
                 raise PulseSelectionError("store_mismatch")
             if _root(manifest) != scope:
@@ -126,12 +140,26 @@ class PulseOrchestrator:
             if manifest.history_store.generation > self.ledger.generation:
                 raise PulseSelectionError("source_not_earlier")
             return manifest, "explicit"
+        candidates = [entry for entry in entries if self._is_candidate_entry(entry, scope)]
         if not candidates:
             return None, "none"
-        return max(
-            (manifest for _entry, manifest in candidates),
-            key=lambda item: (item.history_store.generation, item.captured_at, item.snapshot_id),
-        ), "automatic"
+        chosen = max(
+            candidates,
+            key=lambda item: (
+                int(item.get("generation", -1)),
+                str(
+                    item.get("captured_at")
+                    or (
+                        item["manifest"].get("captured_at")
+                        if isinstance(item.get("manifest"), Mapping)
+                        else ""
+                    )
+                    or ""
+                ),
+                str(item.get("snapshot_id") or ""),
+            ),
+        )
+        return self._load_manifest(chosen), "automatic"
 
     def _baseline(self, target: SnapshotEnvelope) -> PulseEnvelope:
         outcome = _scan_outcome(target)

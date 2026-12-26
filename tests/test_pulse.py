@@ -503,3 +503,29 @@ def test_snapshot_warnings_tracks_scan_discovery_errors_lifecycle():
     assert pulse.summary["persistent_warnings"] == 1
     assert pulse.warnings[0]["repository_key"] == "@scan"
     assert pulse.warnings[0]["kind"] == "malformed_marker"
+
+
+def test_orchestrator_selects_and_loads_split_index_manifests(tmp_path):
+    from vcs_tree.ledger import HistoryLedger
+
+    ledger = HistoryLedger.create(tmp_path / "state", writer_id="writer")
+    g1 = ledger.commit_generation(writer_id="writer")
+    g2 = ledger.commit_generation(writer_id="writer")
+    scope = str(tmp_path.resolve())
+    other = str((tmp_path / "other").resolve())
+    s1 = snapshot("s1", g1, root=scope, store=ledger.store_id)
+    s_other = snapshot("s-other", g1, root=other, store=ledger.store_id)
+    s_wrong_store = snapshot("s-wrong", g1, root=scope, store="other-store")
+    ledger.record_snapshot("bare", g1, writer_id="writer")
+    ledger.record_snapshot("s-other", g1, manifest=s_other.to_dict(), writer_id="writer")
+    ledger.record_snapshot("s-wrong", g1, manifest=s_wrong_store.to_dict(), writer_id="writer")
+    ledger.record_snapshot("s1", g1, manifest=s1.to_dict(), writer_id="writer")
+
+    target = snapshot("s2", g2, root=scope, store=ledger.store_id)
+    result = orchestrator(ledger, target).run(scope)
+    assert result.comparison["source_snapshot_id"] == "s1"
+
+    with pytest.raises(PulseSelectionError, match="snapshot has no retained manifest"):
+        orchestrator(ledger, target).run(scope, from_snapshot="bare")
+    with pytest.raises(PulseSelectionError, match="snapshot has no retained manifest"):
+        orchestrator(FakeLedger([{"snapshot_id": "bare"}]), target).run(scope, from_snapshot="bare")

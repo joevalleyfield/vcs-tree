@@ -174,8 +174,8 @@ def test_git_snapshot_publishes_after_generation(tmp_path):
     assert result.envelope.history_store.generation == 1
     assert ledger.read_objects()
     reopened = HistoryLedger.open(tmp_path / "state")
-    snapshots = reopened._load(reopened._SNAPSHOTS)
-    assert snapshots[0]["manifest"]["snapshot_id"] == "snapshot-a"
+    assert reopened.read_snapshot_manifest("snapshot-a")["snapshot_id"] == "snapshot-a"
+    assert (tmp_path / "state" / "snapshots" / "snapshot-a.json.gz").is_file()
 
 
 def test_snapshot_progress_reports_phases(tmp_path):

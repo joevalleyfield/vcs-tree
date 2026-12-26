@@ -13,7 +13,12 @@ from pathlib import Path
 from vcs_tree.candidate import project_current_workspaces
 from vcs_tree.delta import HistoryDeltaCalculator
 from vcs_tree.enrichment import PulseEnricher
-from vcs_tree.ledger import HistoryLedger, LedgerError, resolve_paths
+from vcs_tree.ledger import (
+    DEFAULT_RETAIN_GENERATIONS,
+    HistoryLedger,
+    LedgerError,
+    resolve_paths,
+)
 from vcs_tree.pulse import PulseOrchestrator, PulseSelectionError
 from vcs_tree.pulse_render import render, render_json
 from vcs_tree.query_cli import (
@@ -63,10 +68,23 @@ def _build_history_parser() -> argparse.ArgumentParser:
         ("pulse", "Capture and compare a movement pulse"),
         ("query", "Evaluate a mechanical history query"),
         ("candidates", "Project current workspace evidence"),
+        ("migrate", "Migrate legacy inline snapshots to split per-snapshot files"),
+        ("prune", "Archive older snapshots beyond the hot window and sweep dead objects"),
     ):
         sub = history_sub.add_parser(name, help=help_text)
         sub.add_argument("--state-root", help="Authoritative state directory")
     history_sub.choices["init"].add_argument("--writer-id", help="Enroll this writer identity")
+    history_sub.choices["inspect"].add_argument(
+        "--verify",
+        action="store_true",
+        help="Verify checksums of all ledger components including objects.json",
+    )
+    history_sub.choices["prune"].add_argument(
+        "--retain",
+        type=int,
+        default=DEFAULT_RETAIN_GENERATIONS,
+        help=f"Number of recent snapshots to keep hot (default: {DEFAULT_RETAIN_GENERATIONS})",
+    )
     history_sub.choices["snapshot"].add_argument("path", nargs="?", default=".")
     delta = history_sub.choices["delta"]
     delta.add_argument("--from", dest="from_snapshot", required=True)
@@ -196,7 +214,7 @@ def _history_main(args: argparse.Namespace) -> int:
             _print_json({"status": "uninitialized", **report})
             return 2
         try:
-            ledger = HistoryLedger.open(state_root)
+            ledger = HistoryLedger.open(state_root, verify_components=args.verify)
         except LedgerError as exc:
             _print_json({"status": "degraded", **report, "error": str(exc)})
             return 2
@@ -217,8 +235,8 @@ def _history_main(args: argparse.Namespace) -> int:
             _print_json({"status": "uninitialized", **report, "snapshots": []})
             return 2
         try:
-            ledger = HistoryLedger.open(state_root)
-            entries = ledger.read_snapshots()
+            ledger = HistoryLedger.open(state_root, verify_components=False)
+            entries = ledger.read_snapshot_index()
         except LedgerError as exc:
             _print_json({"status": "degraded", **report, "error": str(exc), "snapshots": []})
             return 2
@@ -235,11 +253,11 @@ def _history_main(args: argparse.Namespace) -> int:
             snapshots.append(
                 {
                     "snapshot_id": entry.get("snapshot_id"),
-                    "top_path": scan.get("root"),
-                    "captured_at": manifest.get("captured_at"),
+                    "top_path": entry.get("top_path", scan.get("root")),
+                    "captured_at": entry.get("captured_at", manifest.get("captured_at")),
                     "generation": entry.get("generation"),
-                    "outcome": outcome.get("state"),
-                    "store_id": store.get("store_id", ledger.store_id),
+                    "outcome": entry.get("outcome", outcome.get("state")),
+                    "store_id": entry.get("store_id") or store.get("store_id", ledger.store_id),
                 }
             )
         snapshots.sort(
@@ -252,10 +270,20 @@ def _history_main(args: argparse.Namespace) -> int:
         _print_json({"status": "ok", **report, "store_id": ledger.store_id, "snapshots": snapshots})
         return 0
     try:
-        ledger = HistoryLedger.open(state_root)
+        ledger = HistoryLedger.open(state_root, verify_components=False)
+        if args.history_command == "migrate":
+            summary = ledger.migrate_snapshots(writer_id=ledger.writer_id)
+            _print_json({"status": "ok", **paths.report(), "store_id": ledger.store_id, **summary})
+            return 0
+        if args.history_command == "prune":
+            summary = ledger.prune(retain=args.retain, writer_id=ledger.writer_id)
+            _print_json({"status": "ok", **paths.report(), "store_id": ledger.store_id, **summary})
+            return 0
         if args.history_command == "candidates":
             entries = [
-                item for item in ledger.read_snapshots() if isinstance(item.get("manifest"), dict)
+                item
+                for item in ledger.read_snapshot_index()
+                if isinstance(item.get("manifest"), dict) or item.get("manifest_file")
             ]
             if args.snapshot is not None:
                 selected = next(
@@ -269,9 +297,10 @@ def _history_main(args: argparse.Namespace) -> int:
                 )
             if selected is None:
                 raise ValueError("snapshot not found")
-            document = project_current_workspaces(
-                selected["manifest"], max_entries=args.max_entries
-            )
+            manifest = ledger.read_snapshot_manifest(str(selected["snapshot_id"]))
+            if manifest is None:
+                raise ValueError("snapshot not found")  # pragma: no cover
+            document = project_current_workspaces(manifest, max_entries=args.max_entries)
             if args.format == "json":
                 _print_json(document)
             else:
@@ -344,14 +373,12 @@ def _history_main(args: argparse.Namespace) -> int:
             ).collect(Path(args.path))
             _print_json(result.envelope.to_dict())
             return 0 if result.envelope.scan.get("outcome", {}).get("state") == "complete" else 2
-        snapshots = ledger.read_snapshots()
-        entries = {item.get("snapshot_id"): item for item in snapshots if item.get("manifest")}
-        before = entries.get(args.from_snapshot)
-        after = entries.get(args.to_snapshot)
+        before = ledger.read_snapshot_manifest(args.from_snapshot)
+        after = ledger.read_snapshot_manifest(args.to_snapshot)
         if before is None or after is None:
             _print_json({"status": "error", "error": "snapshot not found"})
             return 2
-        delta = HistoryDeltaCalculator(ledger).calculate(before["manifest"], after["manifest"])
+        delta = HistoryDeltaCalculator(ledger).calculate(before, after)
         if args.events_only and args.format != "summary":
             raise ValueError("--events-only cannot be combined with --format json")
         document = delta.to_dict()
