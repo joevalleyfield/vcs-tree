@@ -403,6 +403,24 @@ def test_history_pulse_formats_and_exit_mapping(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "PulseOrchestrator", fake_orchestrator)
     assert cli.main(["history", "pulse", "--state-root", str(state), "--format", "json"]) == 3
     assert json.loads(capsys.readouterr().out)["schema"] == "vcs-tree.history-pulse"
+    json_out = tmp_path / "nested" / "latest-pulse.json"
+    assert (
+        cli.main(
+            [
+                "history",
+                "pulse",
+                "--state-root",
+                str(state),
+                "--format",
+                "summary",
+                "--json-out",
+                str(json_out),
+            ]
+        )
+        == 3
+    )
+    assert "pulse /workspace" in capsys.readouterr().out
+    assert json.loads(json_out.read_text(encoding="utf-8"))["pulse_id"] == "pulse"
 
 
 def test_history_pulse_help_and_selection_error(tmp_path, monkeypatch, capsys):

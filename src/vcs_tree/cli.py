@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -13,7 +15,7 @@ from vcs_tree.delta import HistoryDeltaCalculator
 from vcs_tree.enrichment import PulseEnricher
 from vcs_tree.ledger import HistoryLedger, LedgerError, resolve_paths
 from vcs_tree.pulse import PulseOrchestrator, PulseSelectionError
-from vcs_tree.pulse_render import render
+from vcs_tree.pulse_render import render, render_json
 from vcs_tree.query_cli import (
     QueryExecutionError,
     execute_queries,
@@ -78,6 +80,7 @@ def _build_history_parser() -> argparse.ArgumentParser:
     pulse.add_argument("path", nargs="?", default=".")
     pulse.add_argument("--from", dest="from_snapshot")
     pulse.add_argument("--format", choices=("summary", "audit", "json"), default="summary")
+    pulse.add_argument("--json-out", help="Atomically write canonical pulse JSON to PATH")
     pulse.add_argument("--max-enrichment-objects", type=int, default=256)
     pulse.add_argument("--max-changed-paths", type=int, default=10_000)
     query = history_sub.choices["query"]
@@ -114,6 +117,21 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _print_json(value: object) -> None:
     print(json.dumps(value, indent=2, sort_keys=True))
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:  # pragma: no cover - filesystem failure cleanup
+        if os.path.exists(temporary):  # pragma: no cover
+            os.unlink(temporary)  # pragma: no cover
+        raise
 
 
 def _print_delta_summary(document: dict[str, object], *, include_noops: bool) -> None:
@@ -314,6 +332,8 @@ def _history_main(args: argparse.Namespace) -> int:
                 ),
             )
             document = orchestrator.run(Path(args.path), from_snapshot=args.from_snapshot).to_dict()
+            if args.json_out:
+                _write_text_atomic(Path(args.json_out), render_json(document) + "\n")
             print(render(document, args.format))
             state = document["outcome"]["state"]
             return 4 if state == "error" else 3 if state == "partial" else 0

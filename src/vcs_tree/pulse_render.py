@@ -81,9 +81,54 @@ def render_summary(document: Mapping[str, Any]) -> str:
         f"{summary.get('persistent_warnings', 0)} persistent, "
         f"{summary.get('recovered_warnings', 0)} recovered"
     )
+    lines.extend(_render_warning_lines(document))
     if summary.get("informational_boundaries", 0):
         lines.append(f"boundaries: {summary['informational_boundaries']} shallow")
     return "\n".join(lines)
+
+
+def _render_warning_lines(document: Mapping[str, Any], *, limit: int = 20) -> list[str]:
+    repo_paths = {
+        repo.get("repository_key"): repo.get("path")
+        for repo in document.get("repositories", ())
+        if isinstance(repo, Mapping) and repo.get("repository_key") and repo.get("path")
+    }
+    actionable = [
+        item
+        for item in document.get("warnings", ())
+        if isinstance(item, Mapping) and item.get("category") != "informational"
+    ]
+    lines: list[str] = []
+    for item in actionable[:limit]:
+        lifecycle = item.get("lifecycle", "warning")
+        repo_key = item.get("repository_key")
+        target = repo_paths.get(repo_key) or repo_key or item.get("warning_key", "unknown")
+        component = item.get("component")
+        kind = item.get("kind")
+        stage = item.get("stage")
+        if component and kind:
+            label = f"{component}/{kind}"
+            if stage and stage not in {component, kind, "-"}:
+                label = f"{label} ({stage})"
+        else:
+            label = str(item.get("warning_key", "warning"))
+        detail = ""
+        object_ids = item.get("object_ids")
+        message = item.get("message")
+        if object_ids:
+            ids = ", ".join(str(value) for value in object_ids[:3])
+            suffix = f" (+{len(object_ids) - 3} more)" if len(object_ids) > 3 else ""
+            detail = f" — object_ids: {ids}{suffix}"
+        elif message:
+            first_line = str(message).splitlines()[0]
+            if len(first_line) > 120:
+                first_line = first_line[:117] + "..."
+            detail = f" — {first_line}"
+        lines.append(f"  [{lifecycle}] {target}: {label}{detail}")
+    remaining = len(actionable) - limit
+    if remaining > 0:
+        lines.append(f"  ... and {remaining} more warning(s)")
+    return lines
 
 
 def render_audit(document: Mapping[str, Any]) -> str:

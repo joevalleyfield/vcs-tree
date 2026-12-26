@@ -420,3 +420,56 @@ def test_pulse_repository_preserves_workspace_family_identity():
         (),
     )
     assert result["workspace_family"]["family_id"] == "jj-config-id:abc"
+
+
+def test_snapshot_warnings_surfaces_failed_working_copy_refresh_without_partial_outcome():
+    target = SnapshotEnvelope(
+        "s2",
+        "2026-12-26T00:00:00Z",
+        {"name": "vcs-tree"},
+        HistoryStore("ledger", 2, writer_id="writer"),
+        {"root": "/workspace", "outcome": {"state": "complete", "errors": []}},
+        (
+            {
+                "repository_key": "repo-1",
+                "mode": "colocated",
+                "locations": [{"relative_path": "Archive/Code/toas-py315"}],
+                "collection": {"identity": {"state": "complete", "errors": []}},
+                "history_boundary": {"state": "complete"},
+                "workspaces": [
+                    {
+                        "workspace_key": "default",
+                        "working_copy": {
+                            "refresh": {
+                                "state": "failed",
+                                "errors": [
+                                    {
+                                        "kind": "command_error",
+                                        "stage": "jj.working_copy_refresh",
+                                        "message": "Resource deadlock avoided",
+                                    }
+                                ],
+                            }
+                        },
+                    },
+                    {
+                        "workspace_key": "fallback-empty",
+                        "working_copy": {"refresh": {"state": "failed", "errors": []}},
+                    },
+                    {"workspace_key": "ok", "working_copy": {"refresh": {"state": "performed"}}},
+                    {"workspace_key": "bare", "working_copy": None},
+                ],
+            },
+        ),
+    )
+    extracted = _snapshot_warnings(target)
+    assert len(extracted) == 2
+    assert extracted[0]["component"] == "working_copy"
+    assert extracted[0]["stage"] == "jj.working_copy_refresh"
+    assert extracted[0]["message"] == "Resource deadlock avoided"
+    assert extracted[1]["kind"] == "refresh_error"
+
+    source = snapshot("s1", 1)
+    pulse = orchestrator(FakeLedger([entry(source)]), target).run("/workspace")
+    assert pulse.outcome.state is CollectionState.COMPLETE
+    assert pulse.summary["new_warnings"] == 2

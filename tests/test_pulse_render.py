@@ -85,3 +85,59 @@ def test_summary_renders_informational_shallow_boundaries():
     value["summary"]["informational_boundaries"] = 3
     summary = render_summary(value)
     assert "boundaries: 3 shallow" in summary
+
+
+def test_summary_renders_warning_details_and_bounds_overflow():
+    from vcs_tree.pulse_render import _render_warning_lines
+
+    long_msg = "x" * 140
+    value = document()
+    value["repositories"][0]["repository_key"] = "repo-1"
+    value["warnings"] = [
+        {
+            "warning_key": "repo-1|history|boundary|shallow|ancestry",
+            "repository_key": "repo-1",
+            "component": "history",
+            "kind": "boundary",
+            "stage": "shallow",
+            "category": "informational",
+            "lifecycle": "persistent",
+        },
+        {
+            "warning_key": "repo-1|working_copy|command_error|jj.working_copy_refresh|default",
+            "repository_key": "repo-1",
+            "component": "working_copy",
+            "kind": "command_error",
+            "stage": "jj.working_copy_refresh",
+            "lifecycle": "persistent",
+            "message": f"{long_msg}\nsecond line",
+        },
+        {
+            "warning_key": "@scan|enrichment|missing_object|ledger|description",
+            "repository_key": "@scan",
+            "component": "enrichment",
+            "kind": "missing_object",
+            "stage": "enrichment",
+            "lifecycle": "new",
+            "object_ids": ["id1", "id2", "id3", "id4"],
+        },
+        {
+            "warning_key": "repo-2|identity|error|identity|-",
+            "repository_key": "repo-2",
+            "component": "identity",
+            "kind": "error",
+            "stage": "identity",
+            "lifecycle": "new",
+            "message": "short err",
+        },
+    ]
+    summary = render_summary(value)
+    assert "shallow" not in summary
+    assert "[persistent] project: working_copy/command_error (jj.working_copy_refresh)" in summary
+    assert "..." in summary
+    assert "[new] @scan: enrichment/missing_object — object_ids: id1, id2, id3 (+1 more)" in summary
+    assert "[new] repo-2: identity/error — short err" in summary
+
+    bounded = _render_warning_lines(value, limit=2)
+    assert len(bounded) == 3
+    assert bounded[-1] == "  ... and 1 more warning(s)"

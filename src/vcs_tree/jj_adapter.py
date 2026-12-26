@@ -77,7 +77,11 @@ def _id(value: str, algorithm: str = "jj") -> dict[str, str]:
 
 
 def _targets(value: str) -> list[dict[str, str]]:
-    return [_id(item) for item in value.split(",") if item]
+    items = [item for item in value.split(",") if item]
+    for item in items:
+        if item.lower().startswith("<error:"):
+            raise ValueError(f"jj bookmark template error: {item}")
+    return [_id(item) for item in items]
 
 
 def _parse_history(line: str) -> dict:
@@ -443,9 +447,9 @@ class JjAdapter:
     def _bookmarks(self) -> tuple[tuple[dict, ...], CollectionOutcome]:
         template = (
             'self.name() ++ "\\x00" ++ self.remote() ++ "\\x00" ++ self.conflict() ++ "\\x00" ++ '
-            'self.normal_target().commit_id() ++ "\\x00" ++ '
-            'self.removed_targets().map(|c| c.commit_id()).join(",") ++ "\\x00" ++ '
-            'self.added_targets().map(|c| c.commit_id()).join(",") ++ "\\x00" ++ '
+            'if(self.normal_target(), self.normal_target().commit_id(), "") ++ "\\x00" ++ '
+            'self.removed_targets().filter(|c| c).map(|c| c.commit_id()).join(",") ++ "\\x00" ++ '
+            'self.added_targets().filter(|c| c).map(|c| c.commit_id()).join(",") ++ "\\x00" ++ '
             'self.tracked() ++ "\\n"'
         )
         output, error = self._call(

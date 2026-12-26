@@ -358,3 +358,71 @@ def test_history_parses_record_separator_with_embedded_newlines(tmp_path):
     assert [item["object_id"]["value"] for item in history] == ["abc", "def"]
     assert history[0]["summary"] == "first line"
     assert history[1]["summary"] == "clean summary"
+
+
+def test_parse_bookmark_rejects_template_error_strings():
+    with pytest.raises(ValueError, match="jj bookmark template error"):
+        _parse_bookmark(
+            "push-x\x00\x00false\x00<Error: No value set to Option<Commit>>\x00\x00\x00false"
+        )
+    with pytest.raises(ValueError, match="jj bookmark template error"):
+        _parse_bookmark(
+            "push-x\x00\x00false\x00\x00\x00<Error: No value set to Option<Commit>>\x00false"
+        )
+
+
+@pytest.mark.skipif(shutil.which("jj") is None, reason="jj is not installed")
+def test_real_jj_deleted_bookmark_has_empty_targets_not_template_errors(tmp_path):
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True, capture_output=True)
+    repository = tmp_path / "repo"
+    subprocess.run(
+        ["jj", "git", "init", "--colocate", str(repository)], check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "vcs-tree test"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "vcs-tree@example.test"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "remote", "add", "origin", str(remote)],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+    )
+    (repository / "a.txt").write_text("hello\n", encoding="utf-8")
+    subprocess.run(
+        ["jj", "commit", "-m", "initial"], cwd=repository, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["jj", "bookmark", "create", "topic", "-r", "@-"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["jj", "git", "push", "--bookmark", "topic"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["jj", "bookmark", "delete", "topic"], cwd=repository, check=True, capture_output=True
+    )
+
+    observation = JjAdapter(repository).collect()
+    assert observation.collection["bookmarks"].state is CollectionState.COMPLETE
+    local_topic = [
+        item for item in observation.bookmarks if item["name"] == "topic" and item["remote"] is None
+    ]
+    assert len(local_topic) == 1
+    assert local_topic[0]["targets"] == []
+    assert local_topic[0]["removed_targets"] == []
+    assert local_topic[0]["added_targets"] == []

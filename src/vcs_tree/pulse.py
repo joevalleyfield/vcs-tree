@@ -462,6 +462,30 @@ def _snapshot_warnings(snapshot: SnapshotEnvelope) -> tuple[dict[str, Any], ...]
                         "message": error.get("message"),
                     }
                 )
+        for workspace in repository.get("workspaces", ()):
+            working_copy = workspace.get("working_copy")
+            refresh = working_copy.get("refresh") if isinstance(working_copy, Mapping) else None
+            if not isinstance(refresh, Mapping) or refresh.get("state") != "failed":
+                continue
+            workspace_key = workspace.get("workspace_key") or "workspace"
+            refresh_errors = refresh.get("errors") or (
+                {
+                    "kind": "refresh_error",
+                    "stage": "working_copy.refresh",
+                    "message": "working copy refresh failed",
+                },
+            )
+            for error in refresh_errors:
+                warnings.append(
+                    {
+                        "repository_key": key,
+                        "component": "working_copy",
+                        "kind": error.get("kind", "refresh_error"),
+                        "stage": error.get("stage", "working_copy.refresh"),
+                        "affected_event_class": str(workspace_key),
+                        "message": error.get("message"),
+                    }
+                )
         boundary = repository.get("history_boundary", {}).get("state", "complete")
         if boundary != "complete":
             warnings.append(

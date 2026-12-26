@@ -233,3 +233,67 @@ def test_nested_cli_preserves_siblings_when_child_is_malformed(tmp_path):
     assert records[0]["collection"]["identity"]["state"] == "complete"
     assert records[1]["locations"][0]["relative_path"] == "broken"
     assert records[1]["collection"]["identity"]["state"] == "error"
+
+
+@pytest.mark.skipif(shutil.which("jj") is None, reason="jj is not installed")
+def test_cli_pulse_with_deleted_jj_bookmark_and_json_out(tmp_path):
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--bare", "-q", str(remote)], check=True, capture_output=True)
+    repository = tmp_path / "repo"
+    subprocess.run(
+        ["jj", "git", "init", "--colocate", str(repository)], check=True, capture_output=True
+    )
+    run_git(repository, "config", "user.name", "vcs-tree test")
+    run_git(repository, "config", "user.email", "vcs-tree@example.test")
+    run_git(repository, "remote", "add", "origin", str(remote))
+    (repository / "a.txt").write_text("one\n", encoding="utf-8")
+    subprocess.run(["jj", "commit", "-m", "one"], cwd=repository, check=True, capture_output=True)
+    subprocess.run(
+        ["jj", "bookmark", "create", "topic", "-r", "@-"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["jj", "git", "push", "--bookmark", "topic"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["jj", "bookmark", "delete", "topic"], cwd=repository, check=True, capture_output=True
+    )
+
+    state = tmp_path / "state"
+    json_out = state / "latest-pulse.json"
+    assert run_cli("history", "init", "--state-root", str(state)).returncode == 0
+    first = run_cli(
+        "history",
+        "pulse",
+        "--state-root",
+        str(state),
+        "--format",
+        "summary",
+        "--json-out",
+        str(json_out),
+        str(repository),
+    )
+    assert first.returncode == 0, first.stderr
+    subprocess.run(
+        ["jj", "bookmark", "forget", "topic"], cwd=repository, check=True, capture_output=True
+    )
+    second = run_cli(
+        "history",
+        "pulse",
+        "--state-root",
+        str(state),
+        "--format",
+        "summary",
+        "--json-out",
+        str(json_out),
+        str(repository),
+    )
+    assert second.returncode == 0, second.stderr
+    pulse_doc = json.loads(json_out.read_text(encoding="utf-8"))
+    assert pulse_doc["outcome"]["state"] == "complete"
+    assert pulse_doc["summary"]["new_warnings"] == 0

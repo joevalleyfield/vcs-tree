@@ -124,7 +124,7 @@ def test_install_rejects_conflicting_or_unknown_flags(tmp_path: Path) -> None:
 def test_run_pulse_handles_exit_codes(tmp_path: Path) -> None:
     for simulated_rc, expected_rc, expected_fragment in [
         (0, 0, "Completed vcs-tree history pulse (exit 0)"),
-        (3, 0, "warnings/partial status (exit 3)"),
+        (3, 3, "warnings/partial status (exit 3)"),
         (2, 2, "Failed vcs-tree history pulse (exit 2)"),
     ]:
         stub = _write_executable(
@@ -134,12 +134,14 @@ echo "ARGS:$*"
 exit {simulated_rc}
 """,
         )
+        log_file = tmp_path / f"pulse-{simulated_rc}.log"
         env = os.environ.copy()
         env.update(
             {
                 "VCS_TREE_BIN": str(stub),
                 "VCS_TREE_ROOT": "/tmp/workspace",
                 "VCS_TREE_STATE_ROOT": "/tmp/state",
+                "VCS_TREE_LOG_FILE": str(log_file),
             }
         )
         proc = subprocess.run(
@@ -151,6 +153,32 @@ exit {simulated_rc}
         assert proc.returncode == expected_rc
         combined = proc.stdout + proc.stderr
         assert (
-            "ARGS:history pulse /tmp/workspace --state-root /tmp/state --format summary" in combined
+            "ARGS:history pulse /tmp/workspace --state-root /tmp/state "
+            "--format summary --json-out /tmp/state/latest-pulse.json" in combined
         )
         assert expected_fragment in combined
+
+
+def test_run_pulse_rotates_oversized_log_file(tmp_path: Path) -> None:
+    stub = _write_executable(
+        tmp_path / "vcs-tree-ok",
+        """#!/usr/bin/env bash
+exit 0
+""",
+    )
+    log_file = tmp_path / "vcs-tree-pulse.log"
+    log_file.write_text("0123456789abcdef", encoding="utf-8")
+    env = os.environ.copy()
+    env.update(
+        {
+            "VCS_TREE_BIN": str(stub),
+            "VCS_TREE_ROOT": "/tmp/workspace",
+            "VCS_TREE_STATE_ROOT": "/tmp/state",
+            "VCS_TREE_LOG_FILE": str(log_file),
+            "VCS_TREE_LOG_MAX_BYTES": "10",
+        }
+    )
+    proc = subprocess.run([str(RUN_SCRIPT)], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0
+    assert (tmp_path / "vcs-tree-pulse.log.1").read_text(encoding="utf-8") == "0123456789abcdef"
+    assert log_file.read_text(encoding="utf-8") == ""
