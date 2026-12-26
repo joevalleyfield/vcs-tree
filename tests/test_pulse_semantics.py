@@ -153,3 +153,23 @@ def test_warning_normalization_defaults_and_comparison_only():
     assert result[0]["comparison_only"] is True
     assert result[0]["source_present"] is False
     assert result[0]["target_present"] is False
+
+
+def test_comparison_only_warning_is_persistent_when_both_sides_incomplete():
+    result = classify_warning_lifecycles(
+        comparison_only=[
+            {
+                "repository_key": "repo-1",
+                "component": "identity",
+                "kind": "comparison_incomplete",
+                "stage": "delta",
+                "affected_event_class": "history,refs,workspaces",
+                "from_state": "error",
+                "to_state": "error",
+            }
+        ]
+    )
+    assert result[0]["lifecycle"] == "persistent"
+    assert result[0]["source_present"] is True
+    assert result[0]["target_present"] is True
+    assert result[0]["comparison_only"] is True

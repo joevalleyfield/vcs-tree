@@ -60,6 +60,10 @@ def _dedupe_dicts(
     return tuple(seen[name] for name in sorted(seen))
 
 
+def _has_valid_git_marker(path: Path) -> bool:
+    return (path / ".git" / "HEAD").is_file()
+
+
 def _discover(root: Path) -> tuple[tuple[Path, ...], tuple[CollectionError, ...]]:
     """Discover canonical repository roots without following metadata/symlink trees."""
     candidates: set[Path] = set()
@@ -72,8 +76,18 @@ def _discover(root: Path) -> tuple[tuple[Path, ...], tuple[CollectionError, ...]
         return (), (CollectionError("not_directory", "discovery", str(root)),)
     for directory, names, _files in os.walk(root, followlinks=False, onerror=onerror):
         current = Path(directory).resolve()
-        marker_names = {name for name in names if name in {".git", ".jj"}}
-        if marker_names:
+        has_git = ".git" in names
+        has_jj = ".jj" in names
+        valid_git = has_git and _has_valid_git_marker(current)
+        if has_git and not valid_git:
+            errors.append(
+                CollectionError(
+                    "malformed_marker",
+                    "discovery",
+                    f"malformed .git directory without HEAD: {current}",
+                )
+            )
+        if valid_git or has_jj:
             candidates.add(current)
         names[:] = [name for name in names if name not in {".git", ".jj"}]
     return tuple(sorted(candidates, key=str)), tuple(errors)
@@ -265,7 +279,7 @@ class SnapshotCollector:
             self.progress(f"collecting {repository_root}")
             git_observation = (
                 self.git_factory(repository_root).collect()
-                if (repository_root / ".git").is_dir()
+                if _has_valid_git_marker(repository_root)
                 else None
             )
             jj_observation = (

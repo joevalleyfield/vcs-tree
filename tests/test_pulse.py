@@ -473,3 +473,33 @@ def test_snapshot_warnings_surfaces_failed_working_copy_refresh_without_partial_
     pulse = orchestrator(FakeLedger([entry(source)]), target).run("/workspace")
     assert pulse.outcome.state is CollectionState.COMPLETE
     assert pulse.summary["new_warnings"] == 2
+
+
+def test_snapshot_warnings_tracks_scan_discovery_errors_lifecycle():
+    err = {
+        "kind": "malformed_marker",
+        "stage": "discovery",
+        "message": "malformed .git directory without HEAD: /workspace/bad",
+    }
+    bad_snap = SnapshotEnvelope(
+        "s1",
+        "2026-12-26T00:00:00Z",
+        {"name": "vcs-tree"},
+        HistoryStore("ledger", 1, writer_id="writer"),
+        {"root": "/workspace", "outcome": {"state": "partial", "errors": [err]}},
+        (),
+    )
+    bad_snap2 = SnapshotEnvelope(
+        "s2",
+        "2026-12-26T01:00:00Z",
+        {"name": "vcs-tree"},
+        HistoryStore("ledger", 2, writer_id="writer"),
+        {"root": "/workspace", "outcome": {"state": "partial", "errors": [err]}},
+        (),
+    )
+    pulse = orchestrator(FakeLedger([entry(bad_snap)]), bad_snap2).run("/workspace")
+    assert pulse.outcome.state is CollectionState.PARTIAL
+    assert pulse.summary["new_warnings"] == 0
+    assert pulse.summary["persistent_warnings"] == 1
+    assert pulse.warnings[0]["repository_key"] == "@scan"
+    assert pulse.warnings[0]["kind"] == "malformed_marker"

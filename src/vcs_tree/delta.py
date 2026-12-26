@@ -292,6 +292,23 @@ class HistoryDeltaCalculator:
         new: Mapping[str, Any],
         objects: Mapping[str, Mapping[str, Any]],
     ) -> list[Event]:
+        if (
+            _state(old, "identity") is CollectionState.ERROR
+            and _state(new, "identity") is CollectionState.ERROR
+        ):
+            return [
+                _event(
+                    "comparison_incomplete",
+                    "identity",
+                    {
+                        "component": "identity",
+                        "from_state": CollectionState.ERROR.value,
+                        "to_state": CollectionState.ERROR.value,
+                        "suppressed_events": ["history", "refs", "workspaces"],
+                    },
+                    certainty=Certainty.INDETERMINATE,
+                )
+            ]
         events: list[Event] = []
         ref_component = "bookmarks" if new.get("mode") == "jj" else "refs"
         checks = (

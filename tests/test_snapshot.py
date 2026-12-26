@@ -150,8 +150,14 @@ def test_legacy_workspace_presentation_and_outcome_combinations(tmp_path):
     )
 
 
+def _make_git_dir(path):
+    git_dir = path / ".git"
+    git_dir.mkdir(parents=True, exist_ok=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+
+
 def test_git_snapshot_publishes_after_generation(tmp_path):
-    (tmp_path / ".git").mkdir()
+    _make_git_dir(tmp_path)
     ledger = HistoryLedger.create(tmp_path / "state", writer_id="writer-a")
     collector = SnapshotCollector(
         ledger,
@@ -173,7 +179,7 @@ def test_git_snapshot_publishes_after_generation(tmp_path):
 
 
 def test_snapshot_progress_reports_phases(tmp_path):
-    (tmp_path / ".git").mkdir()
+    _make_git_dir(tmp_path)
     ledger = HistoryLedger.create(tmp_path / "state", writer_id="writer-a")
     messages = []
     collector = SnapshotCollector(
@@ -192,7 +198,7 @@ def test_snapshot_progress_reports_phases(tmp_path):
 
 
 def test_colocated_snapshot_merges_native_surfaces_and_deduplicates(tmp_path):
-    (tmp_path / ".git").mkdir()
+    _make_git_dir(tmp_path)
     (tmp_path / ".jj").mkdir()
     ledger = HistoryLedger.create(tmp_path / "state", writer_id="writer-a")
 
@@ -218,7 +224,7 @@ def test_colocated_snapshot_merges_native_surfaces_and_deduplicates(tmp_path):
 
 
 def test_jj_change_graph_and_colocated_identity_mapping_are_retained(tmp_path):
-    (tmp_path / ".git").mkdir()
+    _make_git_dir(tmp_path)
     (tmp_path / ".jj").mkdir()
     ledger = HistoryLedger.create(tmp_path / "state", writer_id="writer-a")
     git = git_observation(tmp_path)
@@ -272,7 +278,7 @@ def test_jj_change_graph_and_colocated_identity_mapping_are_retained(tmp_path):
 
 
 def test_repeated_snapshot_reuses_key_and_objects(tmp_path):
-    (tmp_path / ".git").mkdir()
+    _make_git_dir(tmp_path)
     ledger = HistoryLedger.create(tmp_path / "state", writer_id="writer-a")
     collector = SnapshotCollector(
         ledger,
@@ -313,7 +319,7 @@ def test_jj_only_and_incomplete_boundary_are_preserved(tmp_path):
 
 
 def test_partial_native_outcome_is_preserved(tmp_path):
-    (tmp_path / ".git").mkdir()
+    _make_git_dir(tmp_path)
     ledger = HistoryLedger.create(tmp_path / "state", writer_id="writer-a")
     error = CollectionError("command_error", "git.history", "failed", 1)
     observation = git_observation(tmp_path, state=CollectionState.PARTIAL)
@@ -339,7 +345,7 @@ def test_partial_native_outcome_is_preserved(tmp_path):
 
 
 def test_colocated_git_success_does_not_mask_jj_history_error(tmp_path):
-    (tmp_path / ".git").mkdir()
+    _make_git_dir(tmp_path)
     (tmp_path / ".jj").mkdir()
     ledger = HistoryLedger.create(tmp_path / "state", writer_id="writer-a")
     git = git_observation(tmp_path)

@@ -147,13 +147,16 @@ def classify_warning_lifecycles(
         )
     for item in normalize(comparison_only).values():
         key = item["warning_key"]
+        from_state = item.get("from_state")
+        to_state = item.get("to_state")
+        persistent = from_state not in {None, "complete"} and to_state not in {None, "complete"}
         records.append(
             {
                 **item,
                 "warning_key": key,
-                "lifecycle": "new",
-                "source_present": False,
-                "target_present": False,
+                "lifecycle": "persistent" if persistent else "new",
+                "source_present": persistent,
+                "target_present": persistent,
                 "comparison_only": True,
             }
         )

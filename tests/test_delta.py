@@ -473,3 +473,28 @@ def test_workspace_ref_and_relation_variants():
     names = [event["event"] for event in delta.repository_deltas[0]["events"]]
     assert "workspace_added" in names and "workspace_removed" in names
     assert "ref_created" in names and "ref_deleted" in names
+
+
+def test_persistent_identity_error_emits_single_comparison_incomplete():
+    broken = {
+        "repository_key": "repo-broken",
+        "mode": "git",
+        "locations": [{"path": "/tmp/broken"}],
+        "collection": {
+            "identity": {"state": "error", "errors": [{"kind": "boundary_error"}]},
+            "refs": {"state": "not_requested", "errors": []},
+            "workspaces": {"state": "not_requested", "errors": []},
+            "history": {"state": "not_requested", "errors": []},
+        },
+        "history_boundary": {"state": "unknown"},
+    }
+    delta = HistoryDeltaCalculator().calculate(
+        snap("s", "a", 1, broken),
+        snap("s", "b", 2, broken),
+    )
+    events = delta.repository_deltas[0]["events"]
+    assert len(events) == 1
+    assert events[0]["event"] == "comparison_incomplete"
+    assert events[0]["details"]["component"] == "identity"
+    assert events[0]["details"]["from_state"] == "error"
+    assert events[0]["details"]["to_state"] == "error"

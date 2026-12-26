@@ -223,16 +223,20 @@ def test_nested_cli_preserves_siblings_when_child_is_malformed(tmp_path):
     root = make_git_fixture(tmp_path)
     broken = root / "broken"
     (broken / ".git").mkdir(parents=True)
+    boundary = root / "boundary-file"
+    boundary.mkdir()
+    (boundary / ".git").write_text("", encoding="utf-8")
     state = tmp_path / "state"
     assert run_cli("history", "init", "--state-root", str(state)).returncode == 0
     snapshot = run_cli("history", "snapshot", "--state-root", str(state), str(root))
-    assert snapshot.returncode == 0, snapshot.stderr
-    records = json.loads(snapshot.stdout)["repositories"]
-    assert len(records) == 2
+    assert snapshot.returncode == 2, snapshot.stderr
+    document = json.loads(snapshot.stdout)
+    records = document["repositories"]
+    assert len(records) == 1
     assert records[0]["locations"][0]["relative_path"] == "."
     assert records[0]["collection"]["identity"]["state"] == "complete"
-    assert records[1]["locations"][0]["relative_path"] == "broken"
-    assert records[1]["collection"]["identity"]["state"] == "error"
+    assert document["scan"]["outcome"]["state"] == "partial"
+    assert document["scan"]["outcome"]["errors"][0]["kind"] == "malformed_marker"
 
 
 @pytest.mark.skipif(shutil.which("jj") is None, reason="jj is not installed")

@@ -17,12 +17,17 @@ Given a requested scan root:
 
 1. The scan root MUST be resolved to an absolute canonical path before
    discovery. If it is itself a repository root, it is eligible.
-2. Every descendant directory containing a `.git` directory or a `.jj`
-   directory is an eligible repository root. A repository nested inside another
-   repository is not excluded by the parent.
-3. `.git` files (for example, indirections used by some worktrees or
-   submodules) are outside this v1 discovery universe, matching the incumbent
-   scanner's directory-marker behavior.
+2. Every descendant directory containing a valid `.git` directory (a `.git`
+   directory containing a `HEAD` file) or a `.jj` directory is an eligible
+   repository root. A repository nested inside another repository is not
+   excluded by the parent. A `.git` directory missing `HEAD` (for example, an
+   empty directory left by an interrupted `git init`) is NOT an eligible Git
+   root; discovery records a `malformed_marker` scan error for that directory
+   without minting a repository record.
+3. `.git` and `.jj` files (for example, zero-byte boundary markers or
+   indirections used by some worktrees or submodules) are outside this v1
+   discovery universe, matching the incumbent scanner's directory-marker
+   behavior.
 4. Recursive traversal MUST NOT descend into `.git` or `.jj` metadata trees.
    Directory symlinks encountered during traversal MUST NOT be followed.
    An explicitly supplied scan-root symlink is resolved before applying these

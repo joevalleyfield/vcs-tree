@@ -446,6 +446,17 @@ def _summary(
 
 def _snapshot_warnings(snapshot: SnapshotEnvelope) -> tuple[dict[str, Any], ...]:
     warnings = []
+    for error in snapshot.scan.get("outcome", {}).get("errors", ()):
+        warnings.append(
+            {
+                "repository_key": "@scan",
+                "component": error.get("stage", "scan"),
+                "kind": error.get("kind", "scan_error"),
+                "stage": error.get("stage", "scan"),
+                "affected_event_class": error.get("message") or "-",
+                "message": error.get("message"),
+            }
+        )
     for repository in snapshot.repositories:
         key = repository.get("repository_key")
         for component, outcome in repository.get("collection", {}).items():
@@ -518,6 +529,8 @@ def _delta_warnings(delta: Any) -> tuple[dict[str, Any], ...]:
                             sorted(details.get("suppressed_events", ()))
                         )
                         or "-",
+                        "from_state": details.get("from_state"),
+                        "to_state": details.get("to_state"),
                     }
                 )
     return tuple(warnings)
